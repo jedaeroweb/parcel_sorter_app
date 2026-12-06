@@ -1,0 +1,27 @@
+{
+  "name": "screen-orientation",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Lock/unlock screen orientation (local TurboModule for parcel_sorter)",
+  "license": "UNLICENSED",
+  "author": "parcel_sorter",
+  "homepage": "https://localhost",
+  "main": "src/index.ts",
+  "react-native": "src/index.ts",
+  "codegenConfig": {
+    "name": "ScreenOrientationSpec",
+    "type": "modules",
+    "jsSrcsDir": "src",
+    "android": {
+      "javaPackageName": "com.parcelsorter.orientation"
+    },
+    "ios": {
+      "modulesProvider": {
+        "ScreenOrientation": "ScreenOrientation"
+      }
+    }
+  },
+  "peerDependencies": {
+    "react-native": "*"
+  }
+}

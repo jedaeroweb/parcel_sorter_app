@@ -4,6 +4,8 @@
     <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
         <!-- Customize your theme here. -->
         <item name="android:editTextBackground">@drawable/rn_edit_text_material</item>
+        <!-- 스플래시 (Android 11 이하): 앱이 뜨기 전까지 보이는 창 배경 -->
+        <item name="android:windowBackground">@drawable/splash_background</item>
     </style>
 
 </resources>

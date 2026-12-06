@@ -60,6 +60,8 @@ export function getResult(state: GameState): GameResult {
     stage: state.currentStage + 1,
     accuracy: getAccuracy(state),
     playTime: getTotalPlayTime(state),
+    correct: state.dropSuccess,
+    wrong: state.dropFail,
   };
 }
 

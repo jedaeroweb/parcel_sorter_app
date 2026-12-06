@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3fd3c4"/><stop offset="1" stop-color="#16867c"/></linearGradient></defs>
+<clipPath id="m"><rect width="1024" height="1024" rx="190"/></clipPath><g clip-path="url(#m)">
+<rect width="1024" height="1024" fill="url(#bg)"/>
+<defs>
+    <clipPath id="belt"><rect x="140" y="680" width="744" height="140" rx="70"/></clipPath>
+  </defs>
+  <g transform="translate(0,-58)">
+  <!-- 속도선 -->
+  <g stroke="#ffffff" stroke-linecap="round" stroke-width="22" opacity="0.9">
+    <line x1="150" y1="440" x2="250" y2="440"/>
+    <line x1="110" y1="520" x2="250" y2="520"/>
+    <line x1="170" y1="600" x2="250" y2="600"/>
+  </g>
+  <!-- 컨베이어 벨트 -->
+  <rect x="140" y="680" width="744" height="140" rx="70" fill="#343b46"/>
+  <g clip-path="url(#belt)" stroke="#4b5462" stroke-width="16">
+    <line x1="160" y1="690" x2="130" y2="810"/><line x1="240" y1="690" x2="210" y2="810"/>
+    <line x1="320" y1="690" x2="290" y2="810"/><line x1="400" y1="690" x2="370" y2="810"/>
+    <line x1="480" y1="690" x2="450" y2="810"/><line x1="560" y1="690" x2="530" y2="810"/>
+    <line x1="640" y1="690" x2="610" y2="810"/><line x1="720" y1="690" x2="690" y2="810"/>
+    <line x1="800" y1="690" x2="770" y2="810"/><line x1="880" y1="690" x2="850" y2="810"/>
+  </g>
+  <g fill="#6b7585"><circle cx="210" cy="750" r="40"/><circle cx="814" cy="750" r="40"/></g>
+  <g fill="#232830"><circle cx="210" cy="750" r="14"/><circle cx="814" cy="750" r="14"/></g>
+  <!-- 상자 -->
+  <g stroke="#7a4a1e" stroke-width="12" stroke-linejoin="round">
+    <polygon points="302,380 662,380 722,320 362,320" fill="#ebbd82"/>
+    <polygon points="662,380 722,320 722,620 662,680" fill="#b97a3f"/>
+    <rect x="302" y="380" width="360" height="300" fill="#d79a58"/>
+  </g>
+  <!-- 테이프 -->
+  <polygon points="457,380 507,380 567,320 517,320" fill="#f6dcae"/>
+  <rect x="457" y="386" width="50" height="86" fill="#f0cc92"/>
+  <!-- 송장 -->
+  <rect x="372" y="510" width="216" height="128" rx="14" fill="#ffffff"/>
+  <rect x="372" y="510" width="216" height="26" rx="13" fill="#e85d5d"/>
+  <rect x="372" y="524" width="216" height="12" fill="#e85d5d"/>
+  <g fill="#2a2f37">
+    <rect x="394" y="552" width="10" height="66"/><rect x="412" y="552" width="6" height="66"/>
+    <rect x="426" y="552" width="14" height="66"/><rect x="448" y="552" width="6" height="66"/>
+    <rect x="462" y="552" width="10" height="66"/><rect x="480" y="552" width="6" height="66"/>
+    <rect x="494" y="552" width="14" height="66"/><rect x="516" y="552" width="6" height="66"/>
+    <rect x="530" y="552" width="10" height="66"/><rect x="548" y="552" width="6" height="66"/>
+    <rect x="560" y="552" width="8" height="66"/>
+  </g>
+  </g>
+</g>
+</svg>

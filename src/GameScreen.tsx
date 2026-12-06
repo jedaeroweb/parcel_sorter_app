@@ -40,11 +40,13 @@ import Animated, {
 
 import {scheduleOnRN} from 'react-native-worklets';
 
+import {lockLandscape, unlockOrientation} from 'screen-orientation';
+
 import {GAME_HEIGHT, GAME_WIDTH, ITEM_SIZE} from './game/constants';
 
 import {GameEngine} from './game/GameEngine';
 
-import {t} from './game/i18n';
+import {t, useLanguage} from './i18n';
 
 import type {DropOutcome} from './game/input';
 
@@ -53,6 +55,10 @@ import type {GameTheme} from './game/render';
 import type {GameResult} from './game/types';
 
 import {styles, themeStyles} from './styles';
+
+import {issueGameSession} from './api/ranking';
+
+import ScoreSubmit from './ScoreSubmit';
 
 type Props = {
   onBack?: () => void;
@@ -88,6 +94,8 @@ function haptic(kind: 'pick' | 'good' | 'bad' | 'rt') {
 const LIFT_SPRING = {damping: 14, stiffness: 320, mass: 0.6};
 
 export default function GameScreen({onBack}: Props) {
+  useLanguage();
+
   const {width, height} = useWindowDimensions();
 
   const scheme = useColorScheme();
@@ -102,6 +110,30 @@ export default function GameScreen({onBack}: Props) {
   const [round, setRound] = useState(0);
 
   const isPortrait = height > width;
+
+  /* 게임 화면에 있는 동안은 가로로 고정한다 (세로로 들고 있어도 자동 회전). */
+  useEffect(() => {
+    lockLandscape();
+
+    return () => unlockOrientation();
+  }, []);
+
+  /*
+   * 회전 애니메이션 중에는 잠깐 세로 크기가 들어오므로 바로 안내 문구를 띄우지 않는다.
+   * 회전이 불가능한 경우(iPad 분할 화면 등)에만 잠시 후 "가로로 돌려주세요"를 보여준다.
+   */
+  const [showRotateHint, setShowRotateHint] = useState(false);
+
+  useEffect(() => {
+    if (!isPortrait) {
+      setShowRotateHint(false);
+      return;
+    }
+
+    const timer = setTimeout(() => setShowRotateHint(true), 1000);
+
+    return () => clearTimeout(timer);
+  }, [isPortrait]);
 
   // ==========================================================
   // View transform (게임 좌표 1160×400 → 화면)
@@ -164,6 +196,50 @@ export default function GameScreen({onBack}: Props) {
   // ==========================================================
 
   const engineRef = useRef<GameEngine | null>(null);
+
+  // ==========================================================
+  // Ranking session (게임 시작 시 발급, 점수 제출에 사용)
+  // ==========================================================
+
+  const sessionRef = useRef<{token: string; expiresAt: number} | null>(null);
+  const sessionPromise = useRef<Promise<string> | null>(null);
+
+  const resetToken = useCallback(() => {
+    sessionRef.current = null;
+    sessionPromise.current = null;
+  }, []);
+
+  const getToken = useCallback(async () => {
+    const cur = sessionRef.current;
+
+    if (cur && cur.expiresAt > Date.now()) {
+      return cur.token;
+    }
+
+    if (!sessionPromise.current) {
+      sessionPromise.current = issueGameSession()
+        .then(session => {
+          sessionRef.current = {
+            token: session.access_token,
+            /* 만료 10초 전에 갱신 */
+            expiresAt: Date.now() + (session.expires_in - 10) * 1000,
+          };
+
+          return session.access_token;
+        })
+        .finally(() => {
+          sessionPromise.current = null;
+        });
+    }
+
+    return sessionPromise.current;
+  }, []);
+
+  /* 라운드(다시하기 포함)마다 새 세션을 미리 발급. 실패해도 게임은 그대로 진행 */
+  useEffect(() => {
+    resetToken();
+    getToken().catch(() => {});
+  }, [round, getToken, resetToken]);
 
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -454,6 +530,10 @@ export default function GameScreen({onBack}: Props) {
   // Render
   // ==========================================================
 
+  if (isPortrait && !showRotateHint) {
+    return <View style={[styles.root, colors.root]} />;
+  }
+
   if (isPortrait) {
     return (
       <View style={[styles.root, styles.center, colors.root]}>
@@ -542,6 +622,12 @@ export default function GameScreen({onBack}: Props) {
                   <Result label={t('line')} value={String(modal.result.stage)} />
                   <Result label={t('accuracy')} value={`${modal.result.accuracy}%`} />
                 </View>
+
+                <ScoreSubmit
+                  result={modal.result}
+                  getToken={getToken}
+                  resetToken={resetToken}
+                />
 
                 <View style={styles.buttonRow}>
                   <Pressable

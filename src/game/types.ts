@@ -120,5 +120,9 @@ export type GameResult = {
   score: number;
   stage: number;
   accuracy: number;
+  /* 초 단위 */
   playTime: number;
+
+  correct: number;
+  wrong: number;
 };

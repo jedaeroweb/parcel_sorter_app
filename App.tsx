@@ -18,10 +18,21 @@ import Animated, {
 import {
   Gesture,
   GestureDetector,
-  GestureHandlerRootView
+  GestureHandlerRootView,
+  ScrollView,
 } from 'react-native-gesture-handler';
 
+import {
+  SafeAreaProvider,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
+
+import {BannerAd, BannerAdSize} from 'react-native-google-mobile-ads';
+
+import {ADMOB_BANNER_ID} from './src/config';
 import GameScreen from './src/GameScreen';
+import {loadLanguagePreference, t, useLanguage} from './src/i18n';
+import LanguageMenu from './src/LanguageMenu';
 import Introduction from './src/Instruction';
 import Rankings from './src/Rankings';
 // ============================================================
@@ -45,6 +56,25 @@ type Screen =
 
 
 export default function App() {
+  return (
+    <SafeAreaProvider>
+      <AppContent />
+    </SafeAreaProvider>
+  );
+}
+
+function AppContent() {
+
+  const insets = useSafeAreaInsets();
+
+  // 언어가 바뀌면 화면 전체를 다시 그린다
+  useLanguage();
+
+  // 메뉴에서 골라 둔 언어가 있으면 불러온다 (없으면 기기 언어)
+  useEffect(() => {
+    loadLanguagePreference();
+  }, []);
+
 
   // ----------------------------------------------------------
   // Menu state
@@ -105,6 +135,10 @@ export default function App() {
   const startX = useSharedValue(0);
 
   const menuGesture = Gesture.Pan()
+
+    // 가로로 밀 때만 메뉴를 움직인다 (세로는 메뉴 목록 스크롤)
+    .activeOffsetX([-10, 10])
+    .failOffsetY([-10, 10])
 
     .onBegin(() => {
       startX.value = translateX.value;
@@ -264,34 +298,45 @@ export default function App() {
         )}
 
         {screen === 'start' && (
-          <View style={styles.main}>
+          <View style={styles.screen}>
+            <View style={styles.main}>
 
-            <View style={styles.titleContainer}>
+              <View style={styles.titleContainer}>
 
-              <Text style={styles.title}>
-                택배 분류
-              </Text>
-
-              <Text style={styles.subtitle}>
-                빠르고 정확하게 분류하라!
-              </Text>
-
-              <Pressable
-                style={({pressed}) => [
-                  styles.startButton,
-                  pressed && styles.startButtonPressed,
-                ]}
-                onPress={() => {
-                  closeMenu();
-                  setScreen('game');
-                }}>
-
-                <Text style={styles.startButtonText}>
-                  게임 시작
+                <Text style={styles.title}>
+                  {t('appTitle')}
                 </Text>
 
-              </Pressable>
+                <Text style={styles.subtitle}>
+                  {t('appSubtitle')}
+                </Text>
 
+                <Pressable
+                  style={({pressed}) => [
+                    styles.startButton,
+                    pressed && styles.startButtonPressed,
+                  ]}
+                  onPress={() => {
+                    closeMenu();
+                    setScreen('game');
+                  }}>
+
+                  <Text style={styles.startButtonText}>
+                    {t('startGame')}
+                  </Text>
+
+                </Pressable>
+
+              </View>
+
+            </View>
+
+            {/* AdMob Banner */}
+            <View style={[styles.adContainer, {paddingBottom: insets.bottom}]}>
+              <BannerAd
+                unitId={ADMOB_BANNER_ID}
+                size={BannerAdSize.BANNER}
+              />
             </View>
 
           </View>
@@ -304,7 +349,10 @@ export default function App() {
         ======================================================= */}
 {screen !== 'game' && (
         <Pressable
-          style={styles.menuButton}
+          style={[
+            styles.menuButton,
+            {top: 12 + insets.top, right: 16 + insets.right},
+          ]}
           onPress={toggleMenu}
           hitSlop={10}>
 
@@ -356,10 +404,14 @@ export default function App() {
                 Header
             --------------------------------------------------- */}
 
-            <View style={styles.menuHeader}>
+            <View
+              style={[
+                styles.menuHeader,
+                {height: 72 + insets.top, paddingTop: insets.top},
+              ]}>
 
               <Text style={styles.menuTitle}>
-                메뉴
+                {t('menu')}
               </Text>
 
               <Pressable
@@ -374,6 +426,10 @@ export default function App() {
 
             </View>
 
+
+            <ScrollView
+              style={styles.menuBody}
+              contentContainerStyle={{paddingBottom: 16 + insets.bottom}}>
 
             {/* --------------------------------------------------
                 Ranking
@@ -394,7 +450,7 @@ export default function App() {
               </Text>
 
               <Text style={styles.menuItemText}>
-                순위
+                {t('rankings')}
               </Text>
 
             </Pressable>
@@ -419,10 +475,19 @@ export default function App() {
               </Text>
 
               <Text style={styles.menuItemText}>
-                소개
+                {t('about')}
               </Text>
 
             </Pressable>
+
+
+            {/* --------------------------------------------------
+                Language
+            --------------------------------------------------- */}
+
+            <LanguageMenu />
+
+            </ScrollView>
 
           </Animated.View>
 
@@ -478,6 +543,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
 
     paddingHorizontal: 24,
+  },
+
+
+  // ==========================================================
+  // AdMob Banner (시작 화면 맨 밑)
+  // ==========================================================
+
+  adContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: 5,
+    backgroundColor: '#fff',
   },
 
 
@@ -596,7 +673,7 @@ const styles = StyleSheet.create({
   // ==========================================================
 
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
 
     backgroundColor: '#000',
   },
@@ -678,6 +755,10 @@ const styles = StyleSheet.create({
   // ==========================================================
   // Menu Item
   // ==========================================================
+
+  menuBody: {
+    flex: 1,
+  },
 
   menuItem: {
     height: 64,

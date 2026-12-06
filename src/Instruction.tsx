@@ -6,6 +6,9 @@ import {
   Text,
   View,
 } from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+
+import {t, useLanguage} from './i18n';
 
 
 // ============================================================
@@ -25,6 +28,9 @@ export default function Introduction({
   onBack,
 }: Props) {
 
+  const insets = useSafeAreaInsets();
+  useLanguage();
+
   return (
     <View style={styles.container}>
 
@@ -32,7 +38,16 @@ export default function Introduction({
           Header
       ======================================================= */}
 
-      <View style={styles.header}>
+      <View
+        style={[
+          styles.header,
+          {
+            height: 64 + insets.top,
+            paddingTop: insets.top,
+            paddingLeft: 4 + insets.left,
+            paddingRight: 4 + insets.right,
+          },
+        ]}>
 
         <Pressable
           style={({pressed}) => [
@@ -49,7 +64,7 @@ export default function Introduction({
 
 
         <Text style={styles.headerTitle}>
-          소개
+          {t('about')}
         </Text>
 
 
@@ -65,7 +80,14 @@ export default function Introduction({
 
       <ScrollView
         style={styles.scrollView}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          {
+            paddingLeft: 20 + insets.left,
+            paddingRight: 20 + insets.right,
+            paddingBottom: 50 + insets.bottom,
+          },
+        ]}
         showsVerticalScrollIndicator={false}>
 
 
@@ -76,17 +98,15 @@ export default function Introduction({
         <View style={styles.section}>
 
           <Text style={styles.sectionTitle}>
-            이 게임은 무엇인가요?
+            {t('whatIsThis')}
           </Text>
 
           <Text style={styles.description}>
-            컨베이어 벨트 위의 물건을 제한 시간 안에
-            분류하는 게임입니다.
+            {t('introDesc1')}
           </Text>
 
           <Text style={styles.description}>
-            물류센터 아르바이트와 택배 분류 작업의
-            긴장감을 체험해 보세요.
+            {t('introDesc2')}
           </Text>
 
         </View>
@@ -99,7 +119,7 @@ export default function Introduction({
         <View style={styles.section}>
 
           <Text style={styles.sectionTitle}>
-            🎮 플레이 방법
+            {t('howToPlay')}
           </Text>
 
 
@@ -112,7 +132,7 @@ export default function Introduction({
               </Text>
 
               <Text style={styles.listText}>
-                아이템을 드래그합니다.
+                {t('play1')}
               </Text>
 
             </View>
@@ -125,7 +145,7 @@ export default function Introduction({
               </Text>
 
               <Text style={styles.listText}>
-                드래그한 아이템을 해당 번호 RT에 넣습니다.
+                {t('play2')}
               </Text>
 
             </View>
@@ -138,8 +158,7 @@ export default function Introduction({
               </Text>
 
               <Text style={styles.listText}>
-                번호가 안 보이는 것(???)은 클릭하여
-                번호가 나오게 합니다.
+                {t('play3')}
               </Text>
 
             </View>
@@ -152,7 +171,7 @@ export default function Introduction({
               </Text>
 
               <Text style={styles.listText}>
-                꽉 찬 RT는 보내고 새로운 RT로 바꿔주세요.
+                {t('play4')}
               </Text>
 
             </View>
@@ -165,7 +184,7 @@ export default function Introduction({
               </Text>
 
               <Text style={styles.listText}>
-                높은 점수를 노립니다.
+                {t('play5')}
               </Text>
 
             </View>
@@ -182,7 +201,7 @@ export default function Introduction({
         <View style={styles.section}>
 
           <Text style={styles.sectionTitle}>
-            💡 팁
+            {t('tips')}
           </Text>
 
 
@@ -195,7 +214,7 @@ export default function Introduction({
               </Text>
 
               <Text style={styles.listText}>
-                미리 계획하세요.
+                {t('tip1')}
               </Text>
 
             </View>
@@ -208,7 +227,7 @@ export default function Introduction({
               </Text>
 
               <Text style={styles.listText}>
-                서두르지 마세요.
+                {t('tip2')}
               </Text>
 
             </View>
@@ -221,7 +240,7 @@ export default function Introduction({
               </Text>
 
               <Text style={styles.listText}>
-                비슷한 물건끼리 모아 정리하세요.
+                {t('tip3')}
               </Text>
 
             </View>
@@ -234,7 +253,7 @@ export default function Introduction({
               </Text>
 
               <Text style={styles.listText}>
-                최대한 아이템을 떨어뜨리지 않도록 하세요.
+                {t('tip4')}
               </Text>
 
             </View>
