@@ -46,33 +46,61 @@ function makeZone(
   };
 }
 
+/* RT 사이 간격 */
+const ZONE_GAP = 30;
+
+/* RT 와 오분류/파손 사이 간격 */
+const SPECIAL_ZONE_GAP = 20;
+
+/* 위쪽 RT 가 왼쪽 HUD 와 띄울 최소 간격 */
+const HUD_GAP = 20;
+
+/*
+ * RT 를 오른쪽(오분류/파손) 쪽으로 붙여 배치한다.
+ * 위쪽 줄은 왼쪽 HUD(라인/성과/퇴근까지) 영역(hudRight)을
+ * 넘지 않는 개수만 두고, 나머지는 아래쪽 줄로 보낸다.
+ */
 export function updateDropZones(
   state: GameState,
   beltEndX: number,
   t: (key: string) => string,
+  hudRight = 0,
 ) {
   state.dropZones.length = 0;
 
   const itemNumbers = state.itemNumbers;
 
-  const topCount = Math.ceil(itemNumbers.length / 2);
-
   const zoneWidth = 70;
   const brokenZoneWidth = 100;
   const wrongZoneWidth = 100;
 
-  const rightPadding = brokenZoneWidth + wrongZoneWidth + 40;
+  const gap = ZONE_GAP;
 
-  const gap = 30;
+  // 모든 RT 의 오른쪽 끝: 오분류/파손 바로 왼쪽
+  const rightEdge =
+    beltEndX - Math.max(brokenZoneWidth, wrongZoneWidth) - SPECIAL_ZONE_GAP;
 
-  const totalWidth = topCount * zoneWidth + (topCount - 1) * gap;
+  // 위쪽 줄에 HUD 를 가리지 않고 들어가는 RT 수
+  const topAvailable = rightEdge - (hudRight + HUD_GAP);
 
-  const startX = beltEndX - rightPadding - totalWidth;
+  const topFit = Math.max(
+    1,
+    Math.floor((topAvailable + gap) / (zoneWidth + gap)),
+  );
+
+  const topCount = Math.min(Math.ceil(itemNumbers.length / 2), topFit);
 
   itemNumbers.forEach((itemNo, i) => {
-    const zoneX = startX + (i % topCount) * (zoneWidth + gap);
+    const isTop = i < topCount;
 
-    const zoneY = i < topCount ? 20 : 280;
+    const rowCount = isTop ? topCount : itemNumbers.length - topCount;
+    const col = isTop ? i : i - topCount;
+
+    const rowWidth = rowCount * zoneWidth + (rowCount - 1) * gap;
+
+    const zoneX = rightEdge - rowWidth + col * (zoneWidth + gap);
+
+    const zoneY = isTop ? 20 : 280;
 
     state.dropZones.push(
       makeZone(itemNo, String(itemNo), zoneX, zoneY, zoneWidth, 50),

@@ -31,6 +31,7 @@ import {BannerAd, BannerAdSize} from 'react-native-google-mobile-ads';
 
 import {ADMOB_BANNER_ID} from './src/config';
 import GameScreen from './src/GameScreen';
+import {STAGES} from './src/game/stages';
 import {loadLanguagePreference, t, useLanguage} from './src/i18n';
 import LanguageMenu from './src/LanguageMenu';
 import Introduction from './src/Instruction';
@@ -85,6 +86,9 @@ function AppContent() {
 
 
   const [screen, setScreen] = useState<Screen>('start');
+
+  // 시작 라인 (0-based, 기본 라인 1)
+  const [startStage, setStartStage] = useState(0);
   const translateX = useSharedValue(MENU_WIDTH);
 
   const [menuOpen, setMenuOpen] = React.useState(false);
@@ -270,6 +274,7 @@ function AppContent() {
         {screen === 'game' && (
           <View style={styles.screen}>
             <GameScreen
+              startStage={startStage}
               onBack={() => {
                 setScreen('start');
               }}
@@ -310,6 +315,44 @@ function AppContent() {
                 <Text style={styles.subtitle}>
                   {t('appSubtitle')}
                 </Text>
+
+                <View style={styles.lineSelect}>
+                  <Text style={styles.lineSelectLabel}>
+                    {t('line')}
+                  </Text>
+
+                  <View
+                    style={styles.lineButtons}
+                    accessibilityRole="radiogroup"
+                    accessibilityLabel={t('line')}>
+                    {STAGES.map((_, index) => {
+                      const selected = startStage === index;
+
+                      return (
+                        <Pressable
+                          key={index}
+                          accessibilityRole="radio"
+                          accessibilityState={{checked: selected}}
+                          accessibilityLabel={`${t('line')} ${index + 1}`}
+                          hitSlop={4}
+                          style={({pressed}) => [
+                            styles.lineButton,
+                            selected && styles.lineButtonSelected,
+                            pressed && styles.startButtonPressed,
+                          ]}
+                          onPress={() => setStartStage(index)}>
+                          <Text
+                            style={[
+                              styles.lineButtonText,
+                              selected && styles.lineButtonTextSelected,
+                            ]}>
+                            {index + 1}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
 
                 <Pressable
                   style={({pressed}) => [
@@ -618,6 +661,66 @@ const styles = StyleSheet.create({
     fontSize: 16,
 
     color: '#777',
+  },
+
+
+  // ==========================================================
+  // Line Select (시작 라인)
+  // ==========================================================
+
+  lineSelect: {
+    marginTop: 28,
+
+    alignItems: 'center',
+  },
+
+  lineSelectLabel: {
+    fontSize: 16,
+
+    fontWeight: '700',
+
+    color: '#555',
+  },
+
+  lineButtons: {
+    marginTop: 10,
+
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 10,
+  },
+
+  lineButton: {
+    width: 48,
+    height: 48,
+
+    alignItems: 'center',
+    justifyContent: 'center',
+
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#ccc',
+
+    backgroundColor: '#fff',
+  },
+
+  lineButtonSelected: {
+    borderColor: '#222',
+
+    backgroundColor: '#222',
+  },
+
+  lineButtonText: {
+    fontSize: 18,
+
+    fontWeight: '700',
+
+    color: '#333',
+  },
+
+  lineButtonTextSelected: {
+    color: '#fff',
   },
 
 

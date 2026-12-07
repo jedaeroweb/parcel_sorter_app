@@ -33,6 +33,8 @@ export type GameRuntime = {
   itemSize: number;
   callbacks: GameCallbacks;
   t: (key: string) => string;
+  /* 왼쪽 HUD 가 차지하는 오른쪽 끝 x (RT 배치 시 피해 감) */
+  measureHudRight?: () => number;
 };
 
 export function getAccuracy(state: GameState) {
@@ -47,7 +49,8 @@ export function getAccuracy(state: GameState) {
 
 export function getTotalPlayTime(state: GameState) {
   return (
-    STAGES.slice(0, state.currentStage + 1).reduce(
+    // 시작한 라인부터 실제로 플레이한 라인만
+    STAGES.slice(state.startStage, state.currentStage + 1).reduce(
       (sum, stage) => sum + stage.time,
       0,
     ) - state.remainTime
@@ -86,7 +89,7 @@ export function changeStage(runtime: GameRuntime, stageIndex: number) {
 
   updateItemNumbers(state);
 
-  updateDropZones(state, beltEndX, t);
+  updateDropZones(state, beltEndX, t, runtime.measureHudRight?.() ?? 0);
 
   state.stackedItems.length = 0;
 

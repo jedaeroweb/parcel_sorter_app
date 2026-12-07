@@ -49,6 +49,7 @@ import {GameEngine} from './game/GameEngine';
 import {t, useLanguage} from './i18n';
 
 import type {DropOutcome} from './game/input';
+import {playCorrectSound, playWrongSound} from './sound';
 
 import type {GameTheme} from './game/render';
 
@@ -62,6 +63,8 @@ import ScoreSubmit from './ScoreSubmit';
 
 type Props = {
   onBack?: () => void;
+  /* 시작 라인 (0-based, 기본 라인 1) */
+  startStage?: number;
 };
 
 type Modal =
@@ -93,7 +96,7 @@ function haptic(kind: 'pick' | 'good' | 'bad' | 'rt') {
 
 const LIFT_SPRING = {damping: 14, stiffness: 320, mass: 0.6};
 
-export default function GameScreen({onBack}: Props) {
+export default function GameScreen({onBack, startStage = 0}: Props) {
   useLanguage();
 
   const {width, height} = useWindowDimensions();
@@ -264,7 +267,7 @@ export default function GameScreen({onBack}: Props) {
       onGameClear: result => setModal({type: 'clear', result}),
       onGameOver: result => setModal({type: 'gameover', result}),
       onPauseChange: value => setPaused(value),
-    });
+    }, startStage);
 
     engineRef.current = engine;
 
@@ -301,7 +304,7 @@ export default function GameScreen({onBack}: Props) {
 
       engineRef.current = null;
     };
-  }, [round, scene, following, hideGhost]);
+  }, [round, scene, following, hideGhost, startStage]);
 
   /* 앱이 백그라운드로 가면 일시정지 (웹의 visibilitychange) */
   useEffect(() => {
@@ -392,6 +395,13 @@ export default function GameScreen({onBack}: Props) {
           ghostOpacity.value = withTiming(0, {duration: 190});
 
           haptic(outcome.correct ? 'good' : 'bad');
+
+          /* 웹과 같은 효과음 */
+          if (outcome.correct) {
+            playCorrectSound();
+          } else {
+            playWrongSound();
+          }
 
           setTimeout(() => {
             if (!following.value) {

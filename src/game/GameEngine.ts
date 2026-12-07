@@ -47,6 +47,7 @@ import {
   drawScoreEffects,
   drawWarehouse,
   GameTheme,
+  measureText,
   THEME_COLORS,
 } from './render';
 
@@ -54,6 +55,27 @@ import {t} from '../i18n';
 
 import type {Item} from './types';
 
+
+/*
+ * 왼쪽 HUD(drawHud)가 차지하는 최대 오른쪽 끝 x.
+ * 가장 긴 경우(마지막 라인, 큰 점수, 점수 바운스)를 같은 글꼴로 잰다.
+ * 라인이 바뀔 때마다 재므로 언어를 바꿔도 맞춰진다.
+ */
+function measureHudRight() {
+  const prefixWidth = measureText(
+    `${t('line')} ${STAGES.length} / ${t('performance')}: `,
+    24,
+  );
+
+  // 점수 바운스(최대 약 1.36배) 여유 포함
+  const scoreWidth = measureText('999999', 26, true) * 1.36;
+
+  // 퇴근까지 + 시간 + 일시정지 버튼 (drawHud 와 같은 배치)
+  const timeWidth =
+    measureText(t('untilLeaving'), 24) + measureText('0:00', 24) + 5;
+
+  return 20 + Math.max(prefixWidth + scoreWidth, timeWidth + 14 + 36);
+}
 
 export class GameEngine {
   state = createGameState();
@@ -70,7 +92,8 @@ export class GameEngine {
 
   private lastFrame = 0;
 
-  constructor(callbacks: GameCallbacks) {
+  /* startStage: 시작 라인 (0-based, 범위 밖이면 보정) */
+  constructor(callbacks: GameCallbacks, startStage = 0) {
     this.runtime = {
       state: this.state,
       width: GAME_WIDTH,
@@ -79,9 +102,17 @@ export class GameEngine {
       itemSize: ITEM_SIZE,
       callbacks,
       t,
+      measureHudRight,
     };
 
-    changeStage(this.runtime, 0);
+    const initialStage = Math.min(
+      Math.max(0, Math.floor(startStage) || 0),
+      STAGES.length - 1,
+    );
+
+    this.state.startStage = initialStage;
+
+    changeStage(this.runtime, initialStage);
   }
 
   get paused() {

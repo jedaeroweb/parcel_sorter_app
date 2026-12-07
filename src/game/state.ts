@@ -9,6 +9,7 @@ export function createGameState(): GameState {
     scoreEffects: [],
 
     currentStage: 0,
+    startStage: 0,
     finished: false,
     paused: false,
 

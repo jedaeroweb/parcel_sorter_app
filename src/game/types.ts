@@ -80,6 +80,8 @@ export type GameState = {
   scoreEffects: ScoreEffect[];
 
   currentStage: number;
+  /* 게임을 시작한 라인 (0-based) */
+  startStage: number;
   finished: boolean;
   paused: boolean;
 
