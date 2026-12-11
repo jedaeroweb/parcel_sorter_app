@@ -8,7 +8,7 @@
 
 import type {DropZone, GameState, Item} from './types';
 
-import {BELT_HEIGHT, BELT_Y, GAME_HEIGHT, TOUCH_SLOP} from './constants';
+import {BELT_HEIGHT, BELT_Y, TOUCH_SLOP} from './constants';
 
 import {
   clearGroup,
@@ -27,6 +27,8 @@ import {
   isDropZoneHit,
   startReplaceZone,
 } from './dropzone';
+
+import {showFlash} from './flash';
 
 import {addScore, getResult, GameRuntime} from './game';
 
@@ -118,13 +120,9 @@ export function pointerDown(
 
   /* RT 교체 버튼 */
   for (const zone of state.dropZones) {
-    if (Number(zone.itemNo) < 0) {
-      continue;
-    }
-
     if (inRect(mx, my, getReplaceButtonRect(zone), 4)) {
       if (canReplaceZone(zone)) {
-        startReplaceZone(zone, GAME_HEIGHT);
+        startReplaceZone(zone);
 
         return {type: 'rt', zone};
       }
@@ -308,7 +306,7 @@ export function finishDrag(
 
   /* 드롭존 */
   for (const zone of state.dropZones) {
-    if (!isDropZoneHit(draggingItem, zone)) {
+    if (zone.replacing || !isDropZoneHit(draggingItem, zone)) {
       continue;
     }
 
@@ -340,6 +338,17 @@ export function finishDrag(
       addScore(state, -5);
 
       zone.shake = 1;
+
+      /* 파손이면서 오분류인 상자는 파손 RT 가 정답이다 */
+      const hint = draggingItem.broken
+        ? 'brokenHint'
+        : draggingItem.miss
+        ? 'missHint'
+        : null;
+
+      if (hint) {
+        showFlash(state, runtime.t(hint), {type: 'warning'});
+      }
     }
 
     zone.flash = 1;

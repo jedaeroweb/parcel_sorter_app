@@ -4,11 +4,13 @@ export const themeStyles = {
   light: StyleSheet.create({
     root: {backgroundColor: '#f3f4f6'},
     text: {color: '#111827'},
+    soundChip: {backgroundColor: '#ffffff'},
   }),
 
   dark: StyleSheet.create({
     root: {backgroundColor: '#17191d'},
     text: {color: '#f9fafb'},
+    soundChip: {backgroundColor: '#30343b'},
   }),
 };
 
@@ -85,6 +87,10 @@ export const styles = StyleSheet.create({
     marginTop: 6,
     fontSize: 13,
     color: '#d1d5db',
+  },
+
+  soundToggles: {
+    position: 'absolute',
   },
 
   exitButton: {

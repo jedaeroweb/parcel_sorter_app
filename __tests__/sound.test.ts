@@ -1,4 +1,5 @@
 import {playCorrectSound, playWrongSound} from '../src/sound';
+import {sfxSetting} from '../src/soundSettings';
 
 type Call = {node: string; method: string; args: unknown[]};
 
@@ -72,6 +73,17 @@ describe('효과음 (웹과 같은 합성)', () => {
       {node: 'osc', method: 'start', args: [10]},
       {node: 'osc', method: 'stop', args: [10.35]},
     ]);
+  });
+
+  it('효과음을 끄면 소리를 내지 않는다', () => {
+    sfxSetting.setEnabled(false);
+    playCorrectSound();
+    playWrongSound();
+    expect(mockCalls).toHaveLength(0);
+
+    sfxSetting.setEnabled(true);
+    playWrongSound();
+    expect(mockCalls).not.toHaveLength(0);
   });
 
   it('iOS 는 무음 스위치를 따르고 다른 음악과 섞이는 ambient 세션을 쓴다', () => {

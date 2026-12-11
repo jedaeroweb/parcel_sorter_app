@@ -30,12 +30,15 @@ import {
 import {BannerAd, BannerAdSize} from 'react-native-google-mobile-ads';
 
 import {ADMOB_BANNER_ID} from './src/config';
+import {prepareBgm} from './src/bgm';
 import GameScreen from './src/GameScreen';
 import {STAGES} from './src/game/stages';
 import {loadLanguagePreference, t, useLanguage} from './src/i18n';
 import LanguageMenu from './src/LanguageMenu';
 import Introduction from './src/Instruction';
 import Rankings from './src/Rankings';
+import {bgmSetting, loadSoundSettings} from './src/soundSettings';
+import SoundToggles from './src/SoundToggles';
 // ============================================================
 // Constants
 // ============================================================
@@ -74,6 +77,12 @@ function AppContent() {
   // 메뉴에서 골라 둔 언어가 있으면 불러온다 (없으면 기기 언어)
   useEffect(() => {
     loadLanguagePreference();
+    // 음악을 꺼 두었으면 켤 때 만든다
+    loadSoundSettings().then(() => {
+      if (bgmSetting.isEnabled()) {
+        prepareBgm();
+      }
+    });
   }, []);
 
 
@@ -369,6 +378,10 @@ function AppContent() {
                   </Text>
 
                 </Pressable>
+
+                <View style={styles.soundToggles}>
+                  <SoundToggles color="#222" />
+                </View>
 
               </View>
 
@@ -752,6 +765,10 @@ const styles = StyleSheet.create({
 
     shadowOpacity: 0.2,
     shadowRadius: 5,
+  },
+
+  soundToggles: {
+    marginTop: 18,
   },
 
   startButtonPressed: {

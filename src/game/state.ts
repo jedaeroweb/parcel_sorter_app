@@ -8,6 +8,9 @@ export function createGameState(): GameState {
 
     scoreEffects: [],
 
+    flash: null,
+    shownFlashes: [],
+
     currentStage: 0,
     startStage: 0,
     finished: false,

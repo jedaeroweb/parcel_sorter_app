@@ -3,6 +3,7 @@ import ReactTestRenderer, {act} from 'react-test-renderer';
 import {Text} from 'react-native';
 
 import App from '../App';
+import {bgmSetting, sfxSetting} from '../src/soundSettings';
 import {t} from '../src/i18n';
 
 // reanimated 는 이 jest 설정에서 변환되지 않으므로 App 이 쓰는 것만 흉내낸다
@@ -43,6 +44,9 @@ jest.mock('react-native-safe-area-context', () => ({
   SafeAreaProvider: ({children}: {children: React.ReactNode}) => children,
   useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
 }));
+
+// 네이티브 오디오는 이 화면에서 쓰지 않는다
+jest.mock('../src/bgm', () => ({prepareBgm: jest.fn()}));
 
 // 게임 화면은 띄우지 않고 넘겨받은 시작 라인만 확인한다
 const mockGameScreen = jest.fn((_props: {startStage?: number}) => null);
@@ -124,5 +128,35 @@ describe('시작 라인 선택', () => {
     expect(mockGameScreen).toHaveBeenLastCalledWith(
       expect.objectContaining({startStage: 2}),
     );
+  });
+});
+
+describe('소리 켜기/끄기', () => {
+  it('시작 화면에서 음악과 효과음을 따로 끄고 켠다', async () => {
+    const root = await renderApp();
+
+    const press = async (label: string) => {
+      let node = root
+        .findAllByType(Text)
+        .find(text => text.props.children === label)!.parent;
+
+      while (node && typeof node.props.onPress !== 'function') {
+        node = node.parent;
+      }
+
+      await act(async () => {
+        node!.props.onPress();
+      });
+    };
+
+    await press(t('musicOff'));
+    expect([bgmSetting.isEnabled(), sfxSetting.isEnabled()]).toEqual([false, true]);
+
+    await press(t('sfxOff'));
+    expect([bgmSetting.isEnabled(), sfxSetting.isEnabled()]).toEqual([false, false]);
+
+    await press(t('musicOn'));
+    await press(t('sfxOn'));
+    expect([bgmSetting.isEnabled(), sfxSetting.isEnabled()]).toEqual([true, true]);
   });
 });
