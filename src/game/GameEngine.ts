@@ -45,6 +45,7 @@ import {
   drawItem,
   drawItemList,
   drawScoreEffects,
+  drawFlash,
   drawWarehouse,
   GameTheme,
   measureText,
@@ -305,6 +306,8 @@ export class GameEngine {
     drawItemList(c, state, state.stackedItems, colors);
 
     drawDropZones(c, state, colors, getHoverZone(state), t, now);
+
+    drawFlash(c, state);
 
     drawScoreEffects(c, state);
   }

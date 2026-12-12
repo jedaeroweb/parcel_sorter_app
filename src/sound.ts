@@ -13,9 +13,11 @@
 import {AppState} from 'react-native';
 import {AudioContext, AudioManager} from 'react-native-audio-api';
 
+import {sfxSetting} from './soundSettings';
+
 let audioCtx: AudioContext | null = null;
 
-function getContext(): AudioContext {
+export function getContext(): AudioContext {
   if (!audioCtx) {
     AudioManager.setSystemOptions({
       ios: {category: 'ambient', options: ['mixWithOthers']},
@@ -38,6 +40,10 @@ function getContext(): AudioContext {
 }
 
 function safePlay(play: (ctx: AudioContext) => void) {
+  if (!sfxSetting.isEnabled()) {
+    return;
+  }
+
   try {
     play(getContext());
   } catch (err) {

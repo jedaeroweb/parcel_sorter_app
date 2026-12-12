@@ -12,6 +12,7 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
 import {
   AppState,
+  PixelRatio,
   Platform,
   Pressable,
   Text,
@@ -42,14 +43,26 @@ import {scheduleOnRN} from 'react-native-worklets';
 
 import {lockLandscape, unlockOrientation} from 'screen-orientation';
 
-import {GAME_HEIGHT, GAME_WIDTH, ITEM_SIZE} from './game/constants';
+import {
+  BELT_END_X,
+  GAME_HEIGHT,
+  GAME_WIDTH,
+  ITEM_SIZE,
+} from './game/constants';
+
+import {getUrgency} from './game/game';
 
 import {GameEngine} from './game/GameEngine';
 
 import {t, useLanguage} from './i18n';
 
 import type {DropOutcome} from './game/input';
+import {rewindBgm, setBgmUrgency, startBgm, stopBgm} from './bgm';
+import {bgmSetting, useSoundSetting} from './soundSettings';
+import SoundToggles from './SoundToggles';
 import {playCorrectSound, playWrongSound} from './sound';
+
+import {setRenderScale} from './game/render';
 
 import type {GameTheme} from './game/render';
 
@@ -112,6 +125,29 @@ export default function GameScreen({onBack, startStage = 0}: Props) {
   const [paused, setPaused] = useState(false);
   const [round, setRound] = useState(0);
 
+  // ==========================================================
+  // 배경 음악: 새 게임은 처음부터, 일시정지 후에는 이어서
+  // ==========================================================
+
+  const bgmEnabled = useSoundSetting(bgmSetting);
+
+  useEffect(() => {
+    rewindBgm();
+  }, [round]);
+
+  const inPlay = !paused && modal === null;
+  const bgmPlaying = inPlay && bgmEnabled;
+
+  useEffect(() => {
+    if (!bgmPlaying) {
+      return;
+    }
+
+    startBgm();
+
+    return stopBgm;
+  }, [bgmPlaying]);
+
   const isPortrait = height > width;
 
   /* 게임 화면에 있는 동안은 가로로 고정한다 (세로로 들고 있어도 자동 회전). */
@@ -151,6 +187,8 @@ export default function GameScreen({onBack, startStage = 0}: Props) {
   const viewOffsetY = useSharedValue(offsetY);
 
   useEffect(() => {
+    setRenderScale(scale * PixelRatio.get());
+
     viewScale.value = scale;
     viewOffsetX.value = offsetX;
     viewOffsetY.value = offsetY;
@@ -278,6 +316,7 @@ export default function GameScreen({onBack, startStage = 0}: Props) {
 
     const frame = () => {
       engine.update(Date.now());
+      setBgmUrgency(getUrgency(engine.state, BELT_END_X));
 
       const recorder = Skia.PictureRecorder();
 
@@ -572,6 +611,23 @@ export default function GameScreen({onBack, startStage = 0}: Props) {
           </Group>
         </Canvas>
       </GestureDetector>
+
+      {/* 소리 켜기/끄기: 창고 제목 위 빈 모서리 (일시정지 때는 그만하기 버튼 자리) */}
+      {inPlay && (
+        <View
+          style={[
+            styles.soundToggles,
+            {
+              top: Math.max(4, offsetY + 30 * scale - 36),
+              right: offsetX + 20 * scale,
+            },
+          ]}>
+          <SoundToggles
+            color={colors.text.color}
+            chipColor={colors.soundChip.backgroundColor}
+          />
+        </View>
+      )}
 
       {/* 일시정지 */}
       {paused && modal === null && (

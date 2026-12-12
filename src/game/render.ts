@@ -4,28 +4,36 @@
  * - 상자/라벨/묶음/파손 표시/창고/HUD는 웹과 같은 모양.
  * - 컨베이어(레일, 롤러, 슈트), 드롭존(카드, 적재 게이지, 호버/성공/실패 연출),
  *   상자 팝 애니메이션은 모바일용으로 더 다듬었다.
+ * - 매 프레임 그대로인 그림(벨트, 상자, RT 카드)은 한 번만 그려 두고 다시 쓴다.
+ *   Skia 호출 하나하나가 JS → 네이티브 호출이라, 쌓이면 프레임이 밀린다.
  * - 한글은 Paragraph(시스템 폰트 폴백)로 그린다. matchFont는 한글 글리프가 없을 수 있다.
  */
 
 import {
   BlurStyle,
   ClipOp,
+  FilterMode,
   FontWeight,
+  MipmapMode,
   PaintStyle,
   Skia,
   StrokeCap,
+  StrokeJoin,
   TileMode,
 } from '@shopify/react-native-skia';
 
 import type {
   SkCanvas,
+  SkImage,
   SkMaskFilter,
   SkPaint,
   SkParagraph,
+  SkPath,
+  SkPicture,
   SkShader,
 } from '@shopify/react-native-skia';
 
-import type {DropZone, GameState, Item} from './types';
+import type {DropZone, FlashType, GameState, Item} from './types';
 
 import {
   BELT_HEIGHT,
@@ -40,7 +48,19 @@ import {
   WAREHOUSE_Y,
 } from './constants';
 
-import {getReplaceButtonRect, getZoneAccuracy} from './dropzone';
+import {
+  getReplaceButtonRect,
+  getReplaceMotion,
+  getZoneAccuracy,
+  REPLACE_LANDED,
+} from './dropzone';
+
+import {
+  FLASH_X,
+  getFlashAlpha,
+  getFlashMaxWidth,
+  wrapText,
+} from './flash';
 
 import {isInWarehouse} from './warehouse';
 
@@ -53,7 +73,6 @@ export const THEME_COLORS = {
     defaultText: '#333333',
     background: '#f3f4f6',
     warehouse: '#e7e5e4',
-    warehouseLine: '#d6d3d1',
     warehouseBorder: '#a8a29e',
     warehouseHover: '#fef3c7',
     warehouseHoverBorder: '#d97706',
@@ -80,7 +99,6 @@ export const THEME_COLORS = {
     defaultText: '#ffffff',
     background: '#17191d',
     warehouse: '#30343b',
-    warehouseLine: '#3a3f47',
     warehouseBorder: '#4b525d',
     warehouseHover: '#3a3524',
     warehouseHoverBorder: '#facc15',
@@ -112,6 +130,19 @@ type Colors = (typeof THEME_COLORS)['light'];
 
 const sharedPaint = Skia.Paint();
 
+const colorCache = new Map<string, ReturnType<typeof Skia.Color>>();
+
+function getColor(color: string) {
+  let value = colorCache.get(color);
+
+  if (!value) {
+    value = Skia.Color(color);
+    colorCache.set(color, value);
+  }
+
+  return value;
+}
+
 function resetPaint() {
   const p = sharedPaint;
 
@@ -121,6 +152,7 @@ function resetPaint() {
   p.setPathEffect(null);
   p.setStrokeWidth(1);
   p.setStrokeCap(StrokeCap.Butt);
+  p.setStrokeJoin(StrokeJoin.Miter);
 
   return p;
 }
@@ -129,7 +161,7 @@ function fill(color: string, alpha?: number): SkPaint {
   const p = resetPaint();
 
   p.setStyle(PaintStyle.Fill);
-  p.setColor(Skia.Color(color));
+  p.setColor(getColor(color));
 
   if (alpha !== undefined) {
     p.setAlphaf(alpha);
@@ -153,6 +185,31 @@ function rrect(x: number, y: number, w: number, h: number, r: number) {
 
 function rect(x: number, y: number, w: number, h: number) {
   return Skia.XYWHRect(x, y, w, h);
+}
+
+const pictureCache = new Map<string, SkPicture>();
+
+/*
+ * 바뀌지 않는 그림을 기록해 두고 다시 쓴다.
+ * 모양에 영향을 주는 값은 모두 key 에 넣어야 한다.
+ */
+function getPicture(key: string, draw: (c: SkCanvas) => void) {
+  let picture = pictureCache.get(key);
+
+  if (!picture) {
+    if (pictureCache.size > 600) {
+      pictureCache.clear();
+    }
+
+    const recorder = Skia.PictureRecorder();
+
+    draw(recorder.beginRecording(rect(-60, -60, GAME_WIDTH + 120, GAME_HEIGHT + 120)));
+
+    picture = recorder.finishRecordingAsPicture();
+    pictureCache.set(key, picture);
+  }
+
+  return picture;
 }
 
 const blurCache = new Map<number, SkMaskFilter>();
@@ -341,7 +398,11 @@ function drawText(
   }
 
   if (alpha < 1) {
-    c.saveLayer(fill('#000000', alpha));
+    /* 범위를 정하지 않으면 글자 하나에 화면 전체 크기의 레이어가 생긴다 */
+    c.saveLayer(
+      fill('#000000', alpha),
+      rect(px - 2, py - 2, e.w + 4, e.h + 4),
+    );
     e.p.paint(c, px, py);
     c.restore();
   } else {
@@ -367,6 +428,27 @@ export function drawConveyor(
   colors: Colors,
   beltEndX: number,
 ) {
+  const key = `${colors.conveyor}|${beltEndX}`;
+
+  c.drawPicture(
+    getPicture(`belt|${key}`, pc => drawBeltSurface(pc, colors, beltEndX)),
+  );
+
+  /* 움직이는 사선: 같은 그림을 옆으로 밀기만 한다 */
+  c.save();
+  c.clipRect(rect(0, BELT_Y, beltEndX, BELT_HEIGHT), ClipOp.Intersect, true);
+  c.translate(state.beltOffset, 0);
+  c.drawPicture(
+    getPicture(`beltLines|${key}`, pc => drawBeltLines(pc, colors, beltEndX)),
+  );
+  c.restore();
+
+  c.drawPicture(
+    getPicture(`beltFrame|${key}`, pc => drawBeltFrame(pc, colors, beltEndX)),
+  );
+}
+
+function drawBeltSurface(c: SkCanvas, colors: Colors, beltEndX: number) {
   const y0 = BELT_Y;
   const h = BELT_HEIGHT;
 
@@ -377,22 +459,24 @@ export function drawConveyor(
 
   /* 벨트 표면 */
   c.drawRect(rect(0, y0, beltEndX, h), fill(colors.conveyor));
+}
 
-  c.save();
-  c.clipRect(rect(0, y0, beltEndX, h), ClipOp.Intersect, true);
+/* 벨트 사선 (웹과 같은 간격/속도) */
+function drawBeltLines(c: SkCanvas, colors: Colors, beltEndX: number) {
+  const y0 = BELT_Y;
+  const h = BELT_HEIGHT;
 
-  /* 움직이는 사선 (웹과 같은 간격/속도) */
   const line = stroke(colors.conveyorLine, 2);
 
   for (let x = -40; x < beltEndX + 40; x += 40) {
-    c.drawLine(
-      x + state.beltOffset,
-      y0,
-      x + 20 + state.beltOffset,
-      y0 + h,
-      line,
-    );
+    c.drawLine(x, y0, x + 20, y0 + h, line);
   }
+}
+
+/* 벨트 위에 얹히는 음영, 레일, 슈트 */
+function drawBeltFrame(c: SkCanvas, colors: Colors, beltEndX: number) {
+  const y0 = BELT_Y;
+  const h = BELT_HEIGHT;
 
   /* 표면 입체감: 가운데 밝고 위아래 어둡게 */
   c.save();
@@ -402,7 +486,6 @@ export function drawConveyor(
   shading.setShader(beltShading(h));
   c.drawRect(rect(0, 0, beltEndX, h), shading);
 
-  c.restore();
   c.restore();
 
   /* 위/아래 레일 */
@@ -469,22 +552,6 @@ export function drawWarehouse(
 
   c.drawRRect(box, fill(hovering ? colors.warehouseHover : colors.warehouse));
 
-  /* 바닥 타일 줄눈 */
-  c.save();
-  c.clipRRect(box, ClipOp.Intersect, true);
-
-  const tile = stroke(colors.warehouseLine, 1);
-
-  for (let gx = WAREHOUSE_X + 45; gx < WAREHOUSE_X + WAREHOUSE_W; gx += 45) {
-    c.drawLine(gx + 0.5, WAREHOUSE_Y, gx + 0.5, WAREHOUSE_Y + WAREHOUSE_H, tile);
-  }
-
-  for (let gy = WAREHOUSE_Y + 45; gy < WAREHOUSE_Y + WAREHOUSE_H; gy += 45) {
-    c.drawLine(WAREHOUSE_X, gy + 0.5, WAREHOUSE_X + WAREHOUSE_W, gy + 0.5, tile);
-  }
-
-  c.restore();
-
   /* 거의 다 찼으면 테두리가 빨갛게 깜빡인다 */
   const count = state.stackedItems.length;
   const danger = count >= MAX_STACK - 5;
@@ -530,7 +597,91 @@ function drawBrokenMark(c: SkCanvas, s: number) {
   c.drawLine(s - pad, pad, pad, s - pad, p);
 }
 
-/* 상자 한 개의 몸통 (로컬 좌표 0,0 기준): 그림자, 본체, 덮개 접힌 선, 테이프 */
+const TAPE_COLOR = '#fbc91b';
+
+/*
+ * 입체 상자의 치수 (웹과 동일). 클릭 영역(size x size)을 벗어나지 않게
+ * 앞면을 왼쪽 아래에 두고, 윗면과 옆면을 남는 공간에 그린다.
+ */
+function getBoxFaces(s: number) {
+  const depthX = Math.round(s * 0.18);
+  const depthY = Math.round(s * 0.24);
+
+  return {
+    depthX,
+    depthY,
+    frontW: s - depthX,
+    frontH: s - depthY,
+  };
+}
+
+function polygon(points: [number, number][]) {
+  return Skia.Path.Polygon(
+    points.map(([x, y]) => ({x, y})),
+    true,
+  );
+}
+
+type BoxPaths = {
+  outline: SkPath;
+  top: SkPath;
+  side: SkPath;
+  topTape: SkPath;
+  tapeX: number;
+  tapeW: number;
+};
+
+const boxPathCache = new Map<number, BoxPaths>();
+
+/* 상자 면의 경로 (로컬 좌표). 캐시해서 매 프레임 새로 만들지 않는다. */
+function getBoxPaths(s: number) {
+  let paths = boxPathCache.get(s);
+
+  if (!paths) {
+    const {depthX, depthY, frontW} = getBoxFaces(s);
+
+    const sideBottom = s - depthY;
+    const tapeW = Math.round(s * 0.22);
+    const tapeX = (frontW - tapeW) / 2;
+
+    paths = {
+      outline: polygon([
+        [0, depthY],
+        [depthX, 0],
+        [s, 0],
+        [s, sideBottom],
+        [frontW, s],
+        [0, s],
+      ]),
+      top: polygon([
+        [0, depthY],
+        [depthX, 0],
+        [s, 0],
+        [frontW, depthY],
+      ]),
+      side: polygon([
+        [frontW, depthY],
+        [s, 0],
+        [s, sideBottom],
+        [frontW, s],
+      ]),
+      topTape: polygon([
+        [tapeX, depthY],
+        [tapeX + depthX, 0],
+        [tapeX + depthX + tapeW, 0],
+        [tapeX + tapeW, depthY],
+      ]),
+      tapeX,
+      tapeW,
+    };
+
+    boxPathCache.set(s, paths);
+  }
+
+  return paths;
+}
+
+/* 택배상자 한 개의 몸통: 그림자, 앞면/윗면/옆면, 노란 테이프 */
 function drawBoxBody(
   c: SkCanvas,
   x: number,
@@ -539,41 +690,133 @@ function drawBoxBody(
   color: string,
   lifted: boolean,
 ) {
-  const r = 5;
+  const {depthY, frontW, frontH} = getBoxFaces(s);
+  const {outline, top, side, topTape, tapeX, tapeW} = getBoxPaths(s);
 
   c.save();
   c.translate(x, y);
 
-  /* 그림자 */
-  const shadow = fill('#000000', lifted ? 0.3 : 0.26);
-  shadow.setMaskFilter(blur(lifted ? 7 : 1.5));
-  c.drawRRect(rrect(lifted ? 2 : 0, lifted ? 10 : 2, s, s, r), shadow);
-
-  /* 본체 */
-  const body = rrect(0, 0, s, s, r);
-  c.drawRRect(body, fill(color));
-
+  /* 바닥 그림자 (상자 전체 윤곽) */
   c.save();
-  c.clipRRect(body, ClipOp.Intersect, true);
+  c.translate(lifted ? 5 : 2, lifted ? 10 : 2);
 
-  /* 위는 밝게, 아래는 어둡게 해서 입체감 */
-  const grad = resetPaint();
-  grad.setShader(
-    verticalGradient(s, 'rgba(255, 255, 255, 0.18)', 'rgba(0, 0, 0, 0.14)'),
+  const shadow = fill('#000000', 0.35);
+  shadow.setMaskFilter(blur(lifted ? 7 : 2));
+  c.drawPath(outline, shadow);
+
+  c.restore();
+
+  /* 앞면: 아래로 갈수록 어둡게 */
+  c.save();
+  c.translate(0, depthY);
+
+  const front = fill('#000000');
+  front.setShader(
+    verticalGradient(frontH, shade(color, 0.06), shade(color, -0.12)),
   );
-  c.drawRect(rect(0, 0, s, s), grad);
-
-  /* 덮개 접힌 선 */
-  c.drawLine(0, s * 0.26 + 0.5, s, s * 0.26 + 0.5, stroke(shade(color, -0.25), 1));
-
-  /* 가운데 테이프 */
-  c.drawRect(rect(s / 2 - 5, 0, 10, s * 0.26), fill('rgba(255, 255, 255, 0.35)'));
+  c.drawRect(rect(0, 0, frontW, frontH), front);
 
   c.restore();
 
-  c.drawRRect(rrect(0.5, 0.5, s - 1, s - 1, r), stroke(shade(color, -0.4), 1));
+  /* 골판지 세로 결 */
+  const grain = fill('rgba(90, 55, 20, 0.07)');
+
+  for (let gx = 2; gx < frontW; gx += 4) {
+    c.drawRect(rect(gx, depthY, 1, frontH), grain);
+  }
+
+  /* 윗면은 빛을 받아 가장 밝고, 옆면은 그늘져서 가장 어둡다 */
+  c.drawPath(top, fill(shade(color, 0.32)));
+  c.drawPath(side, fill(shade(color, -0.32)));
+
+  /* 노란 테이프: 윗면을 비스듬히 지나 앞면으로 꺾인다 */
+  c.drawRect(rect(tapeX, depthY, tapeW, frontH), fill(TAPE_COLOR));
+  c.drawPath(topTape, fill(shade(TAPE_COLOR, 0.4)));
+
+  /* 세 면이 만나는 모서리 */
+  const edge = stroke('rgba(80, 45, 10, 0.4)', 1);
+
+  c.drawLine(0, depthY, frontW, depthY, edge);
+  c.drawLine(frontW, depthY, s, 0, edge);
+  c.drawLine(frontW, depthY, frontW, s, edge);
+
+  const border = stroke(shade(color, -0.5), 1);
+  border.setStrokeJoin(StrokeJoin.Round);
+  c.drawPath(outline, border);
 
   c.restore();
+}
+
+/*
+ * 상자 몸통 이미지. 그림자(흐림)와 골판지 결까지 매번 그리면 무거워서,
+ * 색마다 한 번만 화면 해상도로 그려 두고 이미지로 찍는다.
+ */
+const SPRITE_PAD = 10;
+
+let spriteScale = 2;
+
+const boxSprites = new Map<string, SkImage>();
+
+/* 논리 1px 이 실제 화면에서 몇 px 인지 (회전/창 크기가 바뀌면 다시 부른다) */
+export function setRenderScale(scale: number) {
+  if (scale > 0 && scale !== spriteScale) {
+    spriteScale = scale;
+    boxSprites.clear();
+  }
+}
+
+function getBoxSprite(s: number, color: string) {
+  const key = `${s}|${color}`;
+
+  let sprite = boxSprites.get(key);
+
+  if (!sprite) {
+    const pixels = Math.ceil((s + SPRITE_PAD * 2) * spriteScale);
+
+    /* CPU 표면이라 JS 스레드에서 만들어 UI 스레드에서 써도 된다 */
+    const surface = Skia.Surface.Make(pixels, pixels);
+
+    if (!surface) {
+      return null;
+    }
+
+    const c = surface.getCanvas();
+
+    c.scale(spriteScale, spriteScale);
+    drawBoxBody(c, SPRITE_PAD, SPRITE_PAD, s, color, false);
+    surface.flush();
+
+    sprite = surface.makeImageSnapshot();
+    boxSprites.set(key, sprite);
+  }
+
+  return sprite;
+}
+
+function drawBoxSprite(
+  c: SkCanvas,
+  x: number,
+  y: number,
+  s: number,
+  color: string,
+) {
+  const sprite = getBoxSprite(s, color);
+
+  if (!sprite) {
+    drawBoxBody(c, x, y, s, color, false);
+    return;
+  }
+
+  const pixels = sprite.width();
+  const size = pixels / spriteScale;
+
+  c.drawImageRectOptions(
+    sprite,
+    rect(0, 0, pixels, pixels),
+    rect(x - SPRITE_PAD, y - SPRITE_PAD, size, size),
+    FilterMode.Linear,
+    MipmapMode.None,
+  );
 }
 
 /* pop(1→0) 동안 살짝 튀어 오르는 배율 */
@@ -607,24 +850,45 @@ export function drawItem(
 
   /* 묶음은 뒤 상자부터 그린다 */
   for (let i = groupSize - 1; i >= 0; i--) {
-    drawBoxBody(
-      c,
-      item.x - i * 6,
-      item.y - i * 6,
-      s,
-      item.color,
-      lifted && i === groupSize - 1,
-    );
+    const x = item.x - i * 6;
+    const y = item.y - i * 6;
+
+    if (lifted) {
+      drawBoxBody(c, x, y, s, item.color, i === groupSize - 1);
+    } else {
+      drawBoxSprite(c, x, y, s, item.color);
+    }
   }
 
-  c.save();
-  c.translate(item.x, item.y);
+  const label = item.revealed ? item.itemNo : '???';
 
-  /* 운송장 라벨 */
-  const labelX = 5;
-  const labelY = s * 0.38;
-  const labelW = s - 10;
-  const labelH = s * 0.42;
+  c.translate(item.x, item.y);
+  c.drawPicture(
+    getPicture(
+      `label|${colors.label}|${s}|${label}|${item.broken}|${groupSize}`,
+      pc => drawItemFront(pc, item, groupSize, colors),
+    ),
+  );
+
+  c.restore();
+}
+
+/* 상자 앞면에 붙는 것들: 운송장, 파손 표시, 묶음 개수 */
+function drawItemFront(
+  c: SkCanvas,
+  item: Item,
+  groupSize: number,
+  colors: Colors,
+) {
+  const s = item.size;
+
+  /* 운송장 라벨: 앞면에 붙인다 */
+  const {depthY, frontW} = getBoxFaces(s);
+
+  const labelX = 3;
+  const labelY = depthY + s * 0.1;
+  const labelW = frontW - 6;
+  const labelH = s * 0.38;
 
   const label = rrect(labelX, labelY, labelW, labelH, 3);
 
@@ -659,9 +923,6 @@ export function drawItem(
       baseline: 'middle',
     });
   }
-
-  c.restore();
-  c.restore();
 }
 
 function isHeld(item: Item, target: Item | null) {
@@ -700,6 +961,145 @@ const ZONE_ACCENT: Record<string, string> = {
   '-2': '#a855f7',
 };
 
+/* 칸 이름. 길면(오분류/파손 번역) 단어마다 줄을 나누고, 그래도 넘치면 글자를 줄인다. */
+function drawZoneName(
+  c: SkCanvas,
+  name: string,
+  cx: number,
+  cy: number,
+  maxWidth: number,
+  color: string,
+) {
+  const fits = measureText(name, 16, true) <= maxWidth;
+  const lines = fits ? [name] : name.split(' ');
+
+  const widest = Math.max(...lines.map(line => measureText(line, 16, true)));
+
+  const size = Math.min(
+    lines.length > 1 ? 13 : 16,
+    (16 * maxWidth) / Math.max(widest, 1),
+  );
+
+  const lineH = 14;
+
+  lines.forEach((line, i) => {
+    drawText(c, line, cx, cy + (i - (lines.length - 1) / 2) * lineH, {
+      size,
+      bold: true,
+      color,
+      align: 'center',
+      baseline: 'middle',
+    });
+  });
+}
+
+/* 교체 중인 RT 의 빈자리: 점선 칸, 안내 문구, 진행 막대, 완료 표시 */
+function drawReplaceSlot(
+  c: SkCanvas,
+  zone: DropZone,
+  colors: Colors,
+  label: string,
+) {
+  const {x, w, h, originalY: y} = zone;
+  const progress = zone.replaceProgress;
+
+  const outline = stroke(colors.zoneBorder, 1);
+  outline.setPathEffect(Skia.PathEffect.MakeDash([5, 4], 0));
+  c.drawRRect(rrect(x + 0.5, y + 0.5, w - 1, h - 1, 8), outline);
+
+  drawText(c, label, x + w / 2, y + 85, {
+    size: 12,
+    bold: true,
+    color: '#888888',
+    align: 'center',
+  });
+
+  c.drawRRect(rrect(x, y + 91, w, 4, 2), fill(colors.gaugeTrack));
+  c.drawRRect(rrect(x, y + 91, w * progress, 4, 2), fill('#22c55e'));
+
+  /* 새 RT 가 자리 잡으면 초록 테두리가 퍼지며 사라진다 */
+  if (progress >= REPLACE_LANDED) {
+    const u = (progress - REPLACE_LANDED) / (1 - REPLACE_LANDED);
+    const spread = 2 + u * 8;
+
+    c.drawRRect(
+      rrect(x - spread, y - spread, w + spread * 2, h + spread * 2, 8 + spread),
+      stroke('#22c55e', 3, 1 - u),
+    );
+  }
+}
+
+/* RT 카드 한 장. (0,0) 이 카드 왼쪽 위다. */
+function drawZoneCard(
+  c: SkCanvas,
+  zone: DropZone,
+  hovered: boolean,
+  colors: Colors,
+) {
+  const {w, h} = zone;
+  const card = rrect(0, 0, w, h, 8);
+
+  /* 카드 그림자 */
+  const shadow = fill('#000000', hovered ? 0.3 : 0.16);
+  shadow.setMaskFilter(blur(hovered ? 6 : 2));
+  c.drawRRect(rrect(0, hovered ? 4 : 2, w, h, 8), shadow);
+
+  c.drawRRect(card, fill(hovered ? colors.zoneHover : colors.zone));
+
+  c.save();
+  c.clipRRect(card, ClipOp.Intersect, true);
+
+  /* 파손/오분류 칸은 위쪽 색 띠로 구분 */
+  const accent = ZONE_ACCENT[String(zone.itemNo)];
+
+  if (accent) {
+    c.drawRect(rect(0, 0, w, 4), fill(accent));
+  }
+
+  /* 적재 게이지 */
+  const ratio = Math.min(1, zone.count / zone.capacity);
+
+  c.drawRect(rect(6, h - 8, w - 12, 4), fill(colors.gaugeTrack));
+
+  if (ratio > 0) {
+    c.drawRect(
+      rect(6, h - 8, (w - 12) * ratio, 4),
+      fill(ratio < 0.7 ? '#22c55e' : ratio < 0.9 ? '#facc15' : '#ef4444'),
+    );
+  }
+
+  /* 성공/실패 번쩍임 */
+  if (zone.flash) {
+    c.drawRect(
+      rect(0, 0, w, h),
+      fill(zone.flashGood ? '#22c55e' : '#ef4444', zone.flash * 0.5),
+    );
+  }
+
+  c.restore();
+
+  const border = stroke(
+    hovered ? '#facc15' : colors.zoneBorder,
+    hovered ? 3 : 1,
+  );
+
+  c.drawRRect(rrect(0.5, 0.5, w - 1, h - 1, 8), border);
+
+  drawZoneName(c, zone.name, w / 2, h / 2 - 2, w - 8, colors.zoneText);
+
+  drawText(c, `${zone.count}/${zone.capacity}`, w / 2, -5, {
+    size: 12,
+    color: colors.zoneText,
+    align: 'center',
+  });
+
+  drawText(c, `${getZoneAccuracy(zone)}%`, w / 2, 65, {
+    size: 12,
+    color: colors.secondaryText,
+    align: 'center',
+  });
+}
+
 export function drawDropZones(
   c: SkCanvas,
   state: GameState,
@@ -718,82 +1118,42 @@ export function drawDropZones(
 
     const hovered = zone === hoverZone;
 
-    const card = rrect(x, y, w, h, 8);
-
-    /* 카드 그림자 */
-    const shadow = fill('#000000', hovered ? 0.3 : 0.16);
-    shadow.setMaskFilter(blur(hovered ? 6 : 2));
-    c.drawRRect(rrect(x, y + (hovered ? 4 : 2), w, h, 8), shadow);
-
-    c.drawRRect(card, fill(hovered ? colors.zoneHover : colors.zone));
-
     c.save();
-    c.clipRRect(card, ClipOp.Intersect, true);
 
-    /* 파손/오분류 칸은 위쪽 색 띠로 구분 */
-    const accent = ZONE_ACCENT[String(zone.itemNo)];
+    if (zone.replacing) {
+      drawReplaceSlot(c, zone, colors, t('changingRt'));
 
-    if (accent) {
-      c.drawRect(rect(x, y, w, 4), fill(accent));
+      const {tilt} = getReplaceMotion(zone.replaceProgress);
+      c.rotate((tilt * 180) / Math.PI, x + w / 2, y + h / 2);
     }
 
-    /* 적재 게이지 */
-    const ratio = Math.min(1, zone.count / zone.capacity);
+    c.translate(x, y);
 
-    c.drawRect(rect(x + 6, y + h - 8, w - 12, 4), fill(colors.gaugeTrack));
-
-    if (ratio > 0) {
-      c.drawRect(
-        rect(x + 6, y + h - 8, (w - 12) * ratio, 4),
-        fill(ratio < 0.7 ? '#22c55e' : ratio < 0.9 ? '#facc15' : '#ef4444'),
-      );
-    }
-
-    /* 성공/실패 번쩍임 */
+    /* 번쩍이는 동안만 직접 그리고, 평소에는 기록해 둔 카드를 쓴다 */
     if (zone.flash) {
-      c.drawRect(
-        rect(x, y, w, h),
-        fill(zone.flashGood ? '#22c55e' : '#ef4444', zone.flash * 0.5),
+      drawZoneCard(c, zone, hovered, colors);
+    } else {
+      const key = [
+        'zone',
+        colors.zone,
+        zone.itemNo,
+        zone.name,
+        w,
+        h,
+        zone.count,
+        zone.capacity,
+        getZoneAccuracy(zone),
+        hovered,
+      ].join('|');
+
+      c.drawPicture(
+        getPicture(key, pc => drawZoneCard(pc, zone, hovered, colors)),
       );
     }
 
     c.restore();
 
-    const border = stroke(
-      hovered ? '#facc15' : colors.zoneBorder,
-      hovered ? 3 : 1,
-    );
-
-    c.drawRRect(rrect(x + 0.5, y + 0.5, w - 1, h - 1, 8), border);
-
-    drawText(c, zone.name, x + w / 2, y + h / 2 - 2, {
-      size: 16,
-      bold: true,
-      color: colors.zoneText,
-      align: 'center',
-      baseline: 'middle',
-    });
-
-    drawText(c, `${zone.count}/${zone.capacity}`, x + w / 2, y - 5, {
-      size: 12,
-      color: colors.zoneText,
-      align: 'center',
-    });
-
-    drawText(c, `${getZoneAccuracy(zone)}%`, x + w / 2, y + 65, {
-      size: 12,
-      color: colors.secondaryText,
-      align: 'center',
-    });
-
-    if (zone.replacing) {
-      drawText(c, t('changingRt'), x + w / 2, y + 85, {
-        size: 12,
-        bold: true,
-        color: '#888888',
-        align: 'center',
-      });
-    } else if (zone.count >= RT_CHANGE_THRESHOLD) {
+    if (!zone.replacing && zone.count >= RT_CHANGE_THRESHOLD) {
       const b = getReplaceButtonRect(zone);
 
       const pulse = 0.5 + 0.5 * Math.sin(now / 180);
@@ -890,6 +1250,74 @@ export function drawHud(
   c.drawRRect(rrect(cx + 3, cy - 9, 6, 18, 2), bar);
 
   return [{x: 20, y: 38, w: timeWidth, h: 30}, pauseButton];
+}
+
+// ============================================================
+// Flash message
+// ============================================================
+
+/* 플래시 메시지 종류별 [배경, 글자] 색 */
+const FLASH_COLORS: Record<FlashType, [string, string]> = {
+  info: ['#2563eb', '#ffffff'],
+  success: ['#15803d', '#ffffff'],
+  warning: ['#facc15', '#1c1917'],
+};
+
+/* 왼쪽 HUD(퇴근까지) 아래, 벨트 위 */
+const FLASH_Y = 76;
+
+/* 떠 있는 동안 매 프레임 줄을 다시 나누지 않게 */
+let flashLines: {text: string; maxWidth: number; lines: string[]} | null = null;
+
+export function drawFlash(c: SkCanvas, state: GameState) {
+  const flash = state.flash;
+
+  if (!flash) {
+    return;
+  }
+
+  const size = 14;
+  const padX = 10;
+  const padY = 6;
+  const lineHeight = 18;
+
+  const measure = (text: string) => measureText(text, size, true);
+
+  const maxWidth = getFlashMaxWidth(state) - padX * 2;
+
+  if (flashLines?.text !== flash.text || flashLines.maxWidth !== maxWidth) {
+    flashLines = {
+      text: flash.text,
+      maxWidth,
+      lines: wrapText(flash.text, maxWidth, measure),
+    };
+  }
+
+  const {lines} = flashLines;
+
+  const [background, color] = FLASH_COLORS[flash.type];
+  const alpha = getFlashAlpha(flash);
+
+  c.drawRRect(
+    rrect(
+      FLASH_X,
+      FLASH_Y,
+      Math.max(...lines.map(measure)) + padX * 2,
+      lines.length * lineHeight + padY * 2,
+      6,
+    ),
+    fill(background, alpha),
+  );
+
+  lines.forEach((line, i) => {
+    drawText(
+      c,
+      line,
+      FLASH_X + padX,
+      FLASH_Y + padY + lineHeight * (i + 0.5),
+      {size, bold: true, color, alpha, baseline: 'middle'},
+    );
+  });
 }
 
 // ============================================================

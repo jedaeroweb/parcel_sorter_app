@@ -25,21 +25,20 @@ export const BELT_HEIGHT = 100;
 
 export const ITEM_SIZE = 50;
 
+/* 골판지 상자 색 (밝은 크라프트 ~ 짙은 크라프트) */
 export const ITEM_COLORS = [
-  '#ff6b6b',
-  '#4ecdc4',
-  '#ffe66d',
-  '#95e1d3',
-  '#a29bfe',
+  '#d2a36c',
+  '#c99860',
+  '#c08d55',
+  '#d8ad7a',
+  '#b98650',
 ];
 
 export const MAX_STACK = 30;
 
 export const RT_CAPACITY = 20;
-export const RT_CHANGE_THRESHOLD = Math.round(RT_CAPACITY * 0.9);
-
-export const STACK_COLS = 4;
-export const STACK_ROWS = Math.ceil(MAX_STACK / STACK_COLS);
+/* RT 에 상자가 이만큼 차면 교체할 수 있다 */
+export const RT_CHANGE_THRESHOLD = 17;
 
 export const STACK_SPACING = 40;
 

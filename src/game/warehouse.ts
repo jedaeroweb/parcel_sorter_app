@@ -6,10 +6,7 @@ import type {GameState, Item} from './types';
 
 import {
   GROUP_OFFSET,
-  ITEM_SIZE,
   MAX_STACK,
-  STACK_COLS,
-  STACK_ROWS,
   WAREHOUSE_H,
   WAREHOUSE_PADDING,
   WAREHOUSE_W,
@@ -28,47 +25,15 @@ export function isInWarehouse(x: number, y: number) {
   );
 }
 
-/*
- * 자동 적재용 슬롯 좌표 (아래 줄부터 채운다).
- * 4열 × 8행 = 32칸으로 MAX_STACK(30)을 모두 담는다.
- */
-function getSlot(index: number, size: number) {
+/* 떨어진 상자가 놓일 자리. 바닥 안에서 아무 데나 고르며, 겹쳐 쌓일 수 있다. */
+function getRandomSpot(size: number) {
   const innerW = WAREHOUSE_W - WAREHOUSE_PADDING * 2 - size;
   const innerH = WAREHOUSE_H - WAREHOUSE_PADDING * 2 - size;
 
-  const stepX = innerW / (STACK_COLS - 1);
-  const stepY = innerH / (STACK_ROWS - 1);
-
-  const col = index % STACK_COLS;
-  const row = Math.floor(index / STACK_COLS);
-
   return {
-    x: WAREHOUSE_X + WAREHOUSE_PADDING + col * stepX,
-    y: WAREHOUSE_Y + WAREHOUSE_PADDING + innerH - row * stepY,
-    stepX,
-    stepY,
+    x: WAREHOUSE_X + WAREHOUSE_PADDING + Math.random() * innerW,
+    y: WAREHOUSE_Y + WAREHOUSE_PADDING + Math.random() * innerH,
   };
-}
-
-/* 다른 상자와 겹치지 않는 첫 번째 빈 슬롯을 찾는다. */
-function findFreeSlot(state: GameState, size: number) {
-  const slotCount = STACK_COLS * STACK_ROWS;
-
-  for (let i = 0; i < slotCount; i++) {
-    const slot = getSlot(i, size);
-
-    const occupied = state.stackedItems.some(
-      other =>
-        Math.abs(other.x - slot.x) < slot.stepX * 0.6 &&
-        Math.abs(other.y - slot.y) < slot.stepY * 0.6,
-    );
-
-    if (!occupied) {
-      return slot;
-    }
-  }
-
-  return getSlot(state.stackedItems.length % slotCount, size);
 }
 
 /* 상자(묶음 포함)가 창고 안에 완전히 들어오도록 위치를 보정한다. */
@@ -89,16 +54,6 @@ export function clampToWarehouse(item: Item) {
   }
 }
 
-/* 스테이지 초기화 등에서 창고 상자를 슬롯에 다시 정렬한다. */
-export function restackWarehouse(state: GameState) {
-  state.stackedItems.forEach((item, i) => {
-    const slot = getSlot(i, item.size || ITEM_SIZE);
-
-    item.x = slot.x;
-    item.y = slot.y;
-  });
-}
-
 export function storeItem(state: GameState, item: Item) {
   const itemsToStore = item.group ? [...item.group.items] : [item];
 
@@ -107,7 +62,7 @@ export function storeItem(state: GameState, item: Item) {
       break;
     }
 
-    const slot = findFreeSlot(state, groupItem.size);
+    const spot = getRandomSpot(groupItem.size);
 
     state.stackedItems.push({
       color: groupItem.color,
@@ -118,8 +73,8 @@ export function storeItem(state: GameState, item: Item) {
       broken: groupItem.broken,
       miss: groupItem.miss,
       group: undefined,
-      x: slot.x,
-      y: slot.y,
+      x: spot.x,
+      y: spot.y,
       pop: 1,
     });
 
