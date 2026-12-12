@@ -239,6 +239,9 @@ function AppContent() {
             translateX: translateX.value,
           },
         ],
+        // 닫힌 상태에서 그림자가 화면 오른쪽 가장자리에 비치지 않도록
+        // 열린 정도에 비례해 그림자를 흐리게 한다.
+        shadowOpacity: 0.25 * (1 - translateX.value / MENU_WIDTH),
       };
 
     });
