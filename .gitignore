@@ -77,7 +77,6 @@ yarn-error.log
 # env
 .env
 
-
-android/*.keystore
-android/*.jks
+*.keystore
+keystores/
 
