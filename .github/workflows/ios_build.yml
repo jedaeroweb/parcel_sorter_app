@@ -118,8 +118,8 @@ jobs:
 
             <key>provisioningProfiles</key>
             <dict>
-              <key>kr.co.humake</key>
-              <string>humake_production</string>
+              <key>kr.co.jedaeroweb</key>
+              <string>parcel sorter</string>
             </dict>
 
             <key>destination</key>
@@ -143,13 +143,13 @@ jobs:
           set -o pipefail
 
           xcodebuild \
-            -workspace ios/humake.xcworkspace \
-            -scheme humake \
+            -workspace ios/parcel_sorter.xcworkspace \
+            -scheme parcel_sorter \
             -configuration Release \
-            -archivePath build/humake.xcarchive \
+            -archivePath build/parcel_sorter.xcarchive \
             CODE_SIGN_STYLE=Manual \
             DEVELOPMENT_TEAM=7FGDKUA4PZ \
-            PRODUCT_BUNDLE_IDENTIFIER=kr.co.humake \
+            PRODUCT_BUNDLE_IDENTIFIER=kr.co.jedaeroweb \
             PROVISIONING_PROFILE=5fb10f42-9454-4eb8-9c41-11ff94617b2f \
             CODE_SIGN_IDENTITY="iPhone Distribution" \
             archive \
@@ -185,7 +185,7 @@ jobs:
       - name: Export IPA
         run: |
           xcodebuild -exportArchive \
-            -archivePath build/humake.xcarchive \
+            -archivePath build/parcel_sorter.xcarchive \
             -exportPath build \
             -exportOptionsPlist ios/exportOptions.plist \
             -allowProvisioningUpdates
