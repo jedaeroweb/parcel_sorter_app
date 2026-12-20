@@ -150,7 +150,7 @@ jobs:
             CODE_SIGN_STYLE=Manual \
             DEVELOPMENT_TEAM=${{ secrets.APPLE_TEAM_ID }} \
             PRODUCT_BUNDLE_IDENTIFIER=kr.co.jedaeroweb \
-            PROVISIONING_PROFILE_SPECIFIER="parcel sorter" \
+            PROVISIONING_PROFILE_SPECIFIER="parcel_sorter" \
             CODE_SIGN_IDENTITY="Apple Distribution" \
             archive \
             -verbose \
