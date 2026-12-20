@@ -77,6 +77,7 @@ jobs:
         with:
           p12-file-base64: ${{ secrets.IOS_CERT_BASE64 }}
           p12-password: ${{ secrets.IOS_CERT_PASSWORD }}
+          keychain: build_keychain
           create-keychain: true
           keychain-password: ${{ secrets.KEYCHAIN_PASSWORD }}
 
@@ -149,8 +150,8 @@ jobs:
             CODE_SIGN_STYLE=Manual \
             DEVELOPMENT_TEAM=7FGDKUA4PZ \
             PRODUCT_BUNDLE_IDENTIFIER=kr.co.jedaeroweb \
-            PROVISIONING_PROFILE=5fb10f42-9454-4eb8-9c41-11ff94617b2f \
-            CODE_SIGN_IDENTITY="iPhone Distribution" \
+            PROVISIONING_PROFILE_SPECIFIER="parcel sorter" \
+            CODE_SIGN_IDENTITY="Apple Distribution" \
             archive \
             -verbose \
             | tee xcodebuild.log
