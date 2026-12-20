@@ -119,7 +119,7 @@ jobs:
             <key>provisioningProfiles</key>
             <dict>
               <key>kr.co.jedaeroweb</key>
-              <string>parcel sorter</string>
+              <string>parcel_sorter</string>
             </dict>
 
             <key>destination</key>
